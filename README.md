@@ -9,11 +9,12 @@ frameworks, and no destructive file operations.
 
 ## Design Choices
 
-- **Single default LLM (`qwen3-it-4b-FLM`, 3.10 GB):** Avoids unload/reload churn since
+- **Single default LLM (`llama3.2-3b-FLM`, 2.70 GB):** Avoids unload/reload churn since
   Lemonade is configured with `max_models.llm = 1`. Keeps active memory well below
   Ventavere's 30 GiB RAM (0B swap).
 - **Available overrides via `--model`:**
-  - `llama3.2-3b-FLM` (2.70 GB) -- smallest/fastest footprint
+  - `gemma4-it-12b-FLM` (9.40 GB) -- mid tier, general use and reasoning
+  - `gpt-oss-20b-FLM` (14.00 GB) -- heavy coder (set `max_tokens` >= 1024)
   - `gemma4-it-e2b-FLM` (6.00 GB) -- alternate general-purpose model
   - `gemma4e-flash-e2b-FLM` (6.00 GB) -- alternate fast Gemma 4 variant
 - **Read-only safety:** `organize` never moves, renames, or deletes files. `code` never

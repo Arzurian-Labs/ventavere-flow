@@ -25,7 +25,7 @@ Toolchain: `g++ 15.3.0` (C++23, zero external libraries required for Stage 0/1)
 ## 2. Current Repository State (`/home/ventavere/Projects/ventavere-flow/`)
 
 - `vflow.py` -- Working stdlib-only Python 3.13 reference CLI (`status`, `unload`, `summarize`, `code`, `organize --scan-only`).
-- `config.json` -- Still lists `default_model: "qwen3-it-4b-FLM"` (not yet updated to the all-American trio). Contains the canonical `ignore_dirs` list.
+- `config.json` -- Lists `default_model: "llama3.2-3b-FLM"` (updated to the all-American trio). Contains the canonical `ignore_dirs` list.
 - `VENTAVERE_AI_PLAN.md` -- Model pool & orchestration plan (`llama3.2-3b-FLM`, `gemma4-it-12b-FLM`, `gpt-oss-20b-FLM`).
 - `scanner.cpp` -- C++23 zero-dependency read-only directory scanner (in progress):
   - All 13 required headers are present (`iostream`, `cstdint`, `string`, `vector`, `algorithm`, `filesystem`, `unordered_map`, `unordered_set`, `system_error`, `array`, `bit`, `cctype`, `format`).

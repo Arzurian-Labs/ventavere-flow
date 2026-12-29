@@ -1,8 +1,8 @@
 {
   "lemonade_url": "http://localhost:13305/api/v1",
-  "default_model": "qwen3-it-4b-FLM",
+  "default_model": "llama3.2-3b-FLM",
   "fallback_models": [
-    "llama3.2-3b-FLM",
+    "gemma4-it-12b-FLM",
     "gemma4-it-e2b-FLM",
     "gemma4e-flash-e2b-FLM"
   ],
