@@ -1,0 +1,121 @@
+# Ventavere-Flow Engineering Spec & Multi-Agent Contract
+
+Date: 2026-12-28
+Host: Ventavere (Framework Laptop 13, AMD Ryzen AI 7 350, Radeon 860M, NPU Krackan 1 `aie2p`, 30 GiB RAM / 0B swap, 915G NVMe, NixOS 26.05)
+Inference Server: Lemonade `2026.45.3` (`http://127.0.0.1:13305/api/v1`, `max_models.llm = 1`, telemetry off)
+Toolchain: `g++ 15.3.0` (C++23, zero external libraries required for Stage 0/1)
+
+---
+
+## 1. Collaboration Model (Blueprint -> Block -> Review)
+
+- **Owner / Architect (User):** Defines blueprints, data structures, invariants, acceptance criteria, and gives final sign-off.
+- **Builder (Antigravity):** Implements one bounded block at a time strictly against this spec. Does not rewrite unrelated code or skip ahead.
+- **Reviewer (Claude Code):** Independently reviews each implemented block against this spec for correctness, edge cases, UB/safety, and performance. Also owns the separate `WebAssembly-portfolio-website` track so it does not compete with `ventavere-flow`.
+
+### Operating Rules for Both Agents
+1. **One block per pass.** Do not bundle multiple unrelated modules into a single change.
+2. **ASCII only.** No decorative emojis in code, comments, docs, or reports.
+3. **Read-only storage guarantee.** Storage organization never moves, renames, or deletes files automatically.
+4. **No silent config/system edits.** Do not touch `/etc/nixos/configuration.nix`, Ollama, or downloaded model files without explicit user approval.
+5. **Respect hardware limits.** `max_models.llm = 1` on Lemonade; batch by tier rather than ping-ponging models. Keep system prompts byte-for-byte stable at the front to hit FLM's 4 GiB / 8-slot `flm_prefix_cache`.
+
+---
+
+## 2. Current Repository State (`/home/ventavere/Projects/ventavere-flow/`)
+
+- `vflow.py` -- Working stdlib-only Python 3.13 reference CLI (`status`, `unload`, `summarize`, `code`, `organize --scan-only`).
+- `config.json` -- Still lists `default_model: "qwen3-it-4b-FLM"` (not yet updated to the all-American trio). Contains the canonical `ignore_dirs` list.
+- `VENTAVERE_AI_PLAN.md` -- Model pool & orchestration plan (`llama3.2-3b-FLM`, `gemma4-it-12b-FLM`, `gpt-oss-20b-FLM`).
+- `scanner.cpp` -- C++23 zero-dependency read-only directory scanner (in progress):
+  - All 13 required headers are present (`iostream`, `cstdint`, `string`, `vector`, `algorithm`, `filesystem`, `unordered_map`, `unordered_set`, `system_error`, `array`, `bit`, `cctype`, `format`).
+  - `FileRecord`, `ExtStats`, and `ScanResults` structs are defined.
+  - `format_bytes(std::uintmax_t bytes)` is complete (loop-free O(1) using `std::bit_width`).
+  - `normalize_ext(const fs::path& p)` is currently a stub returning `"(no ext)"`.
+  - Remaining blocks are not yet implemented.
+
+---
+
+## 3. Active Block Specs: `scanner.cpp`
+
+Compile command (must build cleanly with zero warnings):
+```bash
+g++ -std=c++23 -O2 -Wall -Wextra -Wpedantic \
+  /home/ventavere/Projects/ventavere-flow/scanner.cpp \
+  -o /home/ventavere/Projects/ventavere-flow/scanner
+```
+
+### Block 1: `normalize_ext(const fs::path& p)`
+- **Input:** `const fs::path& p`
+- **Output:** Lowercase extension string including leading dot (e.g. `".cpp"`), or `"(no ext)"` if empty.
+- **Invariants:**
+  - Must cast `char` to `unsigned char` before calling `std::tolower` (avoid UB on negative signed `char`).
+  - Must not throw on unusual filenames.
+
+### Block 2: `should_ignore_dir(const fs::path& dir_path, const std::unordered_set<std::string>& ignore_names)`
+- **Input:** Candidate directory path and ignore set.
+- **Output:** `true` if directory should be skipped without descending (`it.disable_recursion_pending()`).
+- **Default ignore set (must match `config.json` safety boundary):**
+  - `.git`, `.hg`, `.svn`, `__pycache__`, `node_modules`, `.venv`, `venv`, `target`, `build`, `dist`, `.cache`, `.nix-profile`, `.ssh`, `.gnupg`, `.pki`, `.claude`, `.gemini`, plus path-suffix check for `.local/share/Trash`.
+- **Invariants:** Never descend into ignored/sensitive directories.
+
+### Block 3: `scan_directory(const fs::path& root, int max_depth)`
+- **Input:** Root directory path and maximum recursion depth (`max_depth < 0` means unlimited; `0` means direct children only).
+- **Output:** `ScanResults` containing totals, per-extension aggregates (`by_ext`), and `files`.
+- **Invariants:**
+  - Use `fs::recursive_directory_iterator` with `fs::directory_options::skip_permission_denied` and an `std::error_code` (`it.increment(ec)`), never throwing on unreadable entries.
+  - Check `it.depth()` against `max_depth` and call `it.disable_recursion_pending()` when descending further would exceed `max_depth` or enter an ignored directory.
+  - Do not follow symlinks into loops (`is_regular_file(ec)` without symlink following, or verify `!it->is_symlink(ec)`).
+  - Read `file_size(ec)` safely; skip entries returning an error.
+  - Store paths relative to `root` (`fs::relative` or `lexically_relative` without throwing).
+  - Read-only: zero filesystem writes.
+
+### Block 4: `print_report(const ScanResults& results, std::size_t top_n)`
+- **Input:** Completed `ScanResults` and count of top entries to show (e.g. default `10`).
+- **Output:** Concise, deterministic ASCII summary to `stdout`:
+  - Total files and formatted total size (`format_bytes`).
+  - Top extensions sorted by `total_bytes` descending (count + size).
+  - Top largest files sorted by `total_bytes` descending (`format_bytes` + relative path).
+- **Invariants:** Do not mutate the caller's `results` unless intentionally passed by value; sort copies or index/pointer vectors.
+
+### Block 5: `main(int argc, char* argv[])`
+- **CLI contract:**
+  - `scanner <directory> [max_depth] [top_n]`
+  - Default `max_depth = -1` (unlimited) or `2` (to be confirmed by user at implementation time); default `top_n = 10`.
+- **Validation:**
+  - Validate `argc`, validate root exists and is a directory (`fs::exists`/`fs::is_directory` with `std::error_code`).
+  - Return non-zero exit code with clear message on invalid arguments/paths.
+  - No exceptions escaping `main`.
+
+### Acceptance Test (After Blocks 1-5)
+```bash
+/home/ventavere/Projects/ventavere-flow/scanner ~/Downloads 2
+```
+- Exits `0`.
+- Does not hang on symlinks or permission errors.
+- Does not print entries under `.ssh`, `.gnupg`, `.pki`, `.claude`, `.gemini`, or `.cache`.
+- Output matches reasonable counts/sizes compared to `vflow.py organize --scan-only`.
+
+---
+
+## 4. Next Planned Stage (Not Active Yet)
+
+Do not implement until `scanner.cpp` Blocks 1-5 are built, reviewed, and accepted:
+- Zero-dependency POSIX loopback HTTP/1.1 client targeting `127.0.0.1:13305`:
+  - `GET /api/v1/health`
+  - `GET /api/v1/models`
+  - `POST /api/v1/chat/completions`
+- Telemetry logging per run: `prefill_speed_tps`, `decoding_speed_tps`, `flm_prefix_cache.lookup`, `prompt_tokens_details.cached_tokens`, and `/proc/meminfo` `MemAvailable`.
+- `gpt-oss-20b-FLM` note: use `max_tokens` >= `1024-2048` because internal reasoning tokens consume `completion_tokens` budget (160 tokens previously left `content` empty).
+
+---
+
+## 5. Review Checklist for Claude Code
+
+When reviewing a block submitted for `scanner.cpp`:
+1. Does it strictly satisfy the block contract without adding unrequested scope?
+2. Any undefined behavior (signed `char` in `<cctype>`, dangling views/references, iterator invalidation)?
+3. Any exception paths or symlink-loop hazards during traversal?
+4. Are all sensitive directories blocked before descending?
+5. Does it compile cleanly under `g++ -std=c++23 -O2 -Wall -Wextra -Wpedantic`?
+6. Is there a simpler or cleaner C++23 idiom without hurting readability or performance?

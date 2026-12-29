@@ -1,0 +1,7 @@
+# Build output
+scanner
+*.o
+
+# Python bytecode
+__pycache__/
+*.pyc
