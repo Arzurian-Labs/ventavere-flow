@@ -147,7 +147,8 @@ static ScanResults scan_directory(const fs::path& root, int max_depth) {
 }
 
 /* Block 4: print totals, top extensions, top largest files (sorted copies) */
-static void print_report(const ScanResults& results, std::size_t top_n) {
+static std::vector<std::pair<std::string, ExtStats>>
+sorted_exts(const ScanResults& results) {
     /* copy the map into a vector so we can sort it */
     std::vector<std::pair<std::string, ExtStats>> exts(
         results.by_ext.begin(), results.by_ext.end());
@@ -157,20 +158,29 @@ static void print_report(const ScanResults& results, std::size_t top_n) {
         }
         return a.first < b.first;    /* tie-break keeps output deterministic */
     });
+    return exts;
+}
 
-    /* pointers into results.files: sorting them never touches the original */
-    std::vector<const FileRecord*> biggest;
-    biggest.reserve(results.files.size());
+/* pointers into results.files: sorting them never touches the original */
+static std::vector<const FileRecord*> sorted_files(const ScanResults& results) {
+    std::vector<const FileRecord*> files;
+    files.reserve(results.files.size());
     for (const FileRecord& f : results.files) {
-        biggest.push_back(&f);
+        files.push_back(&f);
     }
-    std::sort(biggest.begin(), biggest.end(),
+    std::sort(files.begin(), files.end(),
               [](const FileRecord* a, const FileRecord* b) {
         if (a->total_bytes != b->total_bytes) {
             return a->total_bytes > b->total_bytes;
         }
         return a->rel_path < b->rel_path;
     });
+    return files;
+}
+
+static void print_report(const ScanResults& results, std::size_t top_n) {
+    const auto exts = sorted_exts(results);
+    const auto biggest = sorted_files(results);
 
     std::cout << std::format("Total files: {}\n", results.total_files);
     std::cout << std::format("Total size:  {}\n\n", format_bytes(results.total_bytes));
@@ -190,6 +200,54 @@ static void print_report(const ScanResults& results, std::size_t top_n) {
     }
 }
 
+/* Block 6a: keep one record per line by escaping tab, newline, CR, backslash */
+static std::string escape_tsv(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (const char c : s) {
+        switch (c) {
+        case '\t': out += "\\t";  break;
+        case '\n': out += "\\n";  break;
+        case '\r': out += "\\r";  break;
+        case '\\': out += "\\\\"; break;
+        default:   out += c;      break;
+        }
+    }
+    return out;
+}
+
+/* Block 6b: machine-readable output. Format version 1, tab-separated:
+ *   #key <TAB> value      header lines
+ *   E <TAB> ext <TAB> count <TAB> bytes
+ *   F <TAB> bytes <TAB> ext <TAB> relative_path
+ * Raw byte counts, every file listed, same ordering as the text report.
+ */
+static void print_tsv(const ScanResults& results, const fs::path& root) {
+    std::error_code ec;
+    fs::path abs = fs::absolute(root, ec);
+    if (ec) {
+        abs = root;
+    }
+    std::string root_text = abs.lexically_normal().string();
+    if (root_text.size() > 1 && root_text.back() == '/') {
+        root_text.pop_back();    /* "/a/b/" and "/a/b" are the same root */
+    }
+
+    std::cout << "#vflow-scan\t1\n";
+    std::cout << "#root\t" << escape_tsv(root_text) << '\n';
+    std::cout << "#total_files\t" << results.total_files << '\n';
+    std::cout << "#total_bytes\t" << results.total_bytes << '\n';
+
+    for (const auto& e : sorted_exts(results)) {
+        std::cout << "E\t" << escape_tsv(e.first) << '\t'
+                  << e.second.count << '\t' << e.second.total_bytes << '\n';
+    }
+    for (const FileRecord* f : sorted_files(results)) {
+        std::cout << "F\t" << f->total_bytes << '\t' << escape_tsv(f->ext)
+                  << '\t' << escape_tsv(f->rel_path.generic_string()) << '\n';
+    }
+}
+
 /* Parse a whole string as an int; false on garbage or trailing characters */
 static bool parse_int(const char* text, int& out) {
     const std::string_view s(text);
@@ -198,11 +256,27 @@ static bool parse_int(const char* text, int& out) {
     return ec == std::errc() && ptr == last;
 }
 
-/* Block 5: scanner <directory> [max_depth] [top_n] */
+/* Blocks 5+6: scanner [--tsv] <directory> [max_depth] [top_n] */
 int main(int argc, char* argv[]) {
     try {
-        if (argc < 2 || argc > 4) {
-            std::cerr << "usage: scanner <directory> [max_depth] [top_n]\n"
+        /* split the command line into the --tsv flag and positional args */
+        bool tsv = false;
+        std::vector<const char*> args;
+        for (int i = 1; i < argc; ++i) {
+            const std::string a = argv[i];
+            if (a == "--tsv") {
+                tsv = true;
+            } else if (a.starts_with("--")) {
+                std::cerr << "error: unknown option: " << a << '\n';
+                return 2;
+            } else {
+                args.push_back(argv[i]);
+            }
+        }
+
+        if (args.empty() || args.size() > 3) {
+            std::cerr << "usage: scanner [--tsv] <directory> [max_depth] [top_n]\n"
+                         "  --tsv:     machine-readable output (all files, top_n ignored)\n"
                          "  max_depth: -1 = unlimited, 0 = direct children (default 2)\n"
                          "  top_n:     rows per section (default 10)\n";
             return 2;
@@ -210,16 +284,16 @@ int main(int argc, char* argv[]) {
 
         int max_depth = 2;
         int top_n = 10;
-        if (argc >= 3 && !parse_int(argv[2], max_depth)) {
+        if (args.size() >= 2 && !parse_int(args[1], max_depth)) {
             std::cerr << "error: max_depth must be an integer\n";
             return 2;
         }
-        if (argc >= 4 && (!parse_int(argv[3], top_n) || top_n < 0)) {
+        if (args.size() >= 3 && (!parse_int(args[2], top_n) || top_n < 0)) {
             std::cerr << "error: top_n must be a non-negative integer\n";
             return 2;
         }
 
-        const fs::path root = argv[1];
+        const fs::path root = args[0];
         std::error_code ec;
         if (!fs::is_directory(root, ec)) {
             std::cerr << "error: not a readable directory: " << root.string() << '\n';
@@ -227,7 +301,11 @@ int main(int argc, char* argv[]) {
         }
 
         const ScanResults results = scan_directory(root, max_depth);
-        print_report(results, static_cast<std::size_t>(top_n));
+        if (tsv) {
+            print_tsv(results, root);
+        } else {
+            print_report(results, static_cast<std::size_t>(top_n));
+        }
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "error: " << e.what() << '\n';
