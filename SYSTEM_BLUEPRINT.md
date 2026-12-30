@@ -36,7 +36,7 @@ via subprocess. The engine is testable with no UI.
 | Module           | Job                                                  | Status                     |
 | :--------------- | :--------------------------------------------------- | :------------------------- |
 | Hardware check   | RAM guard; disk usage vs the Laws' 50% root rule     | Python version exists      |
-| Scanner          | Read-only directory walk                             | Done (scanner.cpp)         |
+| Scanner          | Read-only directory walk                             | Done, incl. --tsv (Block 6)         |
 | Reader           | File reading with size limits, then chunking         | Python version exists      |
 | Data sorter      | Group and rank scanner output into a manifest        | Partly in Python           |
 | Lemonade client  | Load, unload, chat, health, stats                    | OPEN, see section 6        |
@@ -140,11 +140,12 @@ HTTP/1.1, another approach). Options to be compared after the checks above.
 | JSON handling in C++ (hand-rolled or small lib)  | Open, depends on the client     |
 | TUI in C++: raw ANSI or ncurses                  | Open (ncurses is a dependency)  |
 | Meaning of the sketch's dashed line              | Assumed "core above, later below"; suggest moving the Guardrail above the line |
+| Scanner output format                            | DECIDED: TSV v1 for scanner data; JSON reserved for the Lemonade client |
 | Model tiers for Analyzer and Translator          | Open                            |
 
 ## 9. Build order
 
-1. Machine-readable scanner output (so the output contract exists).
+1. Machine-readable scanner output (so the output contract exists). DONE (Block 6).
 2. Hardware check and CMD settings (small).
 3. Lemonade client plus a mock server for tests, after section 6 is settled.
 4. Guardrail, then reader/chunker and data sorter.

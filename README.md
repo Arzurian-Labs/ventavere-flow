@@ -67,6 +67,28 @@ chmod +x /home/ventavere/Projects/ventavere-flow/vflow.py
 ./vflow.py unload
 ```
 
+### 6. C++ Scanner (read-only, zero dependencies)
+
+Build (no output means zero warnings):
+
+```bash
+g++ -std=c++23 -O2 -Wall -Wextra -Wpedantic \
+  /home/ventavere/Projects/ventavere-flow/scanner.cpp \
+  -o /home/ventavere/Projects/ventavere-flow/scanner
+```
+
+Run:
+
+```bash
+./scanner ~/Downloads 2           # human report: depth 2, top 10
+./scanner ~/Downloads -1 5        # unlimited depth, top 5
+./scanner --tsv ~/Downloads 2     # machine-readable TSV (all files)
+```
+
+The scanner skips symlinks and never enters `.git`, `.ssh`, `.gnupg`, `.cache`,
+`node_modules`, and the other directories listed in `config.json`. The TSV format
+is documented in `SPEC.md` (Block 6).
+
 ## Optional Shell Alias
 
 Add to your shell config if you want `vflow` available anywhere:
