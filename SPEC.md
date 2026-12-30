@@ -27,7 +27,7 @@ Toolchain: `g++ 15.3.0` (C++23, zero external libraries required for Stage 0/1)
 - `vflow.py` -- Working stdlib-only Python 3.13 reference CLI (`status`, `unload`, `summarize`, `code`, `organize --scan-only`).
 - `config.json` -- Lists `default_model: "llama3.2-3b-FLM"` (updated to the all-American trio). Contains the canonical `ignore_dirs` list.
 - `VENTAVERE_AI_PLAN.md` -- Model pool & orchestration plan (`llama3.2-3b-FLM`, `gemma4-it-12b-FLM`, `gpt-oss-20b-FLM`).
-- `scanner.cpp` -- C++23 zero-dependency read-only directory scanner. Blocks 1-5 implemented and accepted by the owner; Block 6 (`--tsv`) implemented, pending owner acceptance:
+- `scanner.cpp` -- C++23 zero-dependency read-only directory scanner. Blocks 1-6 implemented and accepted by the owner (Block 6 `--tsv` accepted 2026-12-29):
   - 14 headers: the original 13 (`iostream`, `cstdint`, `string`, `vector`, `algorithm`, `filesystem`, `unordered_map`, `unordered_set`, `system_error`, `array`, `bit`, `cctype`, `format`) plus `charconv` (safe integer parsing with `std::from_chars`).
   - `FileRecord`, `ExtStats`, and `ScanResults` structs; `format_bytes` is loop-free O(1) using `std::bit_width`.
   - Symlinks are skipped entirely (no loop or root-escape risk). The scan root itself is never checked against the ignore list.
