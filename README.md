@@ -89,6 +89,22 @@ The scanner skips symlinks and never enters `.git`, `.ssh`, `.gnupg`, `.cache`,
 `node_modules`, and the other directories listed in `config.json`. The TSV format
 is documented in `SPEC.md` (Block 6).
 
+### 7. C++ Hardware Check (read-only)
+
+Reports RAM, disk, and NPU-device status and flags limit violations.
+
+```bash
+g++ -std=c++23 -O2 -Wall -Wextra -Wpedantic \
+  /home/ventavere/Projects/ventavere-flow/hwcheck.cpp \
+  -o /home/ventavere/Projects/ventavere-flow/hwcheck
+
+./hwcheck                              # human report
+./hwcheck --tsv                        # machine-readable (see SPEC.md 3b)
+./hwcheck --min-ram-gb 8 --max-root-pct 40 --path /tmp
+```
+
+Exit codes: `0` within limits, `1` a limit is violated, `2` usage or read error.
+
 ## Optional Shell Alias
 
 Add to your shell config if you want `vflow` available anywhere:

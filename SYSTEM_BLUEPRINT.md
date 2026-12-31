@@ -35,7 +35,7 @@ via subprocess. The engine is testable with no UI.
 
 | Module           | Job                                                  | Status                     |
 | :--------------- | :--------------------------------------------------- | :------------------------- |
-| Hardware check   | RAM guard; disk usage vs the Laws' 50% root rule     | Python version exists      |
+| Hardware check   | RAM guard; disk usage vs the Laws' 50% root rule     | Done (hwcheck.cpp)         |
 | Scanner          | Read-only directory walk                             | Done, incl. --tsv (Block 6)         |
 | Reader           | File reading with size limits, then chunking         | Python version exists      |
 | Data sorter      | Group and rank scanner output into a manifest        | Partly in Python           |
@@ -146,7 +146,7 @@ HTTP/1.1, another approach). Options to be compared after the checks above.
 ## 9. Build order
 
 1. Machine-readable scanner output (so the output contract exists). DONE (Block 6).
-2. Hardware check and CMD settings (small).
+2. Hardware check (DONE, hwcheck.cpp) and CMD settings (small).
 3. Lemonade client plus a mock server for tests, after section 6 is settled.
 4. Guardrail, then reader/chunker and data sorter.
 5. Token storage, then Storage I and II.

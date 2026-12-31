@@ -118,6 +118,34 @@ g++ -std=c++23 -O2 -Wall -Wextra -Wpedantic \
 
 ---
 
+## 3b. Active Module Spec: `hwcheck.cpp` (separate tool)
+
+Compile (zero warnings required):
+```bash
+g++ -std=c++23 -O2 -Wall -Wextra -Wpedantic \
+  /home/ventavere/Projects/ventavere-flow/hwcheck.cpp \
+  -o /home/ventavere/Projects/ventavere-flow/hwcheck
+```
+
+- **CLI:** `hwcheck [--tsv] [--min-ram-gb N] [--max-root-pct N] [--path P ...]`. Defaults: `4.0` GiB (same as the Python guard) and `50` percent (Laws, Article III). Thresholds are flags for now; the Frontend will pass values from `config.json` later, so `hwcheck` needs no JSON reader.
+- **Exit codes:** `0` within limits, `1` a limit is violated, `2` usage or read error. The Frontend decides whether `1` blocks a run (the Python guard only warns).
+- **RAM:** `MemTotal` and `MemAvailable` from `/proc/meminfo` (KiB, converted to bytes).
+- **Disk:** `std::filesystem::space()` on `/` and `/home`, plus any extra `--path P` (repeatable; reported but never limited; duplicates ignored; value may not be empty or contain tab/newline). A path on the same filesystem as an earlier one is marked with the earlier path (`st_dev` comparison). Used percent uses the `df` formula, `used / (used + available)`. Note: on Ventavere `/` and `/home` are the same filesystem, so both rows match and the 50 percent rule covers the whole disk.
+- **NPU:** informational line only, never a warning: whether `/dev/accel/accel0` exists and is readable and writable by the current user.
+- **Reason codes (in this order):** `ram_below_guard` (`MemAvailable < min_ram_gb`), `root_over_limit` (`/` readable and used percent greater than the limit), `disk_unreadable:<path>` (one per unreadable disk). `/home` has no usage limit.
+- **TSV output (format version 1):**
+  ```
+  #vflow-hw<TAB>1
+  mem_total_bytes<TAB>N
+  mem_available_bytes<TAB>N
+  disk<TAB>/path<TAB>capacity_bytes<TAB>free_bytes<TAB>used_pct<TAB>same_fs_as   (only when readable; one decimal; same_fs_as = earlier path on the same filesystem, or -)
+  npu<TAB>/dev/accel/accel0<TAB>present(yes|no)<TAB>accessible(yes|no)
+  status<TAB>OK|WARN
+  warn<TAB>reason_code                                            (one per warning)
+  ```
+- **Implementation:** complete. Owner chose the hybrid decisions: flags with compiled-in defaults (config values are passed in by the Frontend), `--path` extras on top of the fixed `/` and `/home`, and one informational NPU check.
+- **Acceptance:** `--min-ram-gb 9999` yields `WARN` with `ram_below_guard` and exit `1`; `--max-root-pct 1` yields `root_over_limit` and exit `1`; both flags together list the warnings in spec order; default run exits `0` with `status OK`.
+
 ## 4. Next Planned Stage (Not Active Yet)
 
 Do not implement until `scanner.cpp` Blocks 1-5 are built, reviewed, and accepted:
